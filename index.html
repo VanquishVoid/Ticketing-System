@@ -21,6 +21,7 @@
  <section id="settings" hidden></section>
  <section id="queue">
   <div class="bar"><h1 id="heading"></h1>
+   <button id="clear" hidden>Clear all</button>
    <button id="filter" popovertarget="options"><svg viewBox="0 0 24 24"><path d="M2 5H6M10 5H22M2 12H14M18 12H22M2 19H8M12 19H22"/><circle cx="8" cy="5" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="19" r="2"/></svg>Filter</button>
    <button class="primary" id="new"><svg viewBox="0 0 24 24"><path d="M12 3V21M3 12H21"/></svg>New ticket</button>
   </div>
@@ -32,7 +33,7 @@
    <div class="bar"><button type="reset">Reset</button><button class="primary">Done</button></div>
   </form>
   <input id="query" type="search" placeholder="Search this view by subject, name or ID" aria-label="Search this view" hidden>
-  <div id="list"></div>
+  <div id="list" aria-live="polite"></div>
  </section>
  <article hidden></article>
  <section id="analytics" hidden></section>

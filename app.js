@@ -47,7 +47,10 @@ function passwordControls(form){
 }
 const values=form=>Object.fromEntries(new FormData(form));
 const initials=name=>safe(name.trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase());
-function avatar(name){return `<span aria-hidden="true" class="avatar">${initials(name)}</span>`}
+function avatar(name){
+  const tone=Array.from(name).reduce((n,c)=>n+c.codePointAt(0),0)%5;
+  return `<span aria-hidden="true" class="avatar tone-${tone}">${initials(name)}</span>`;
+}
 let timer;
 function notify(message){
   const el=$('#notice');
@@ -224,7 +227,9 @@ function list(){
   const q = query.value.trim().toLowerCase();
   const {sort,...filters} = Object.fromEntries(new FormData(options));
   const active = Object.entries(filters).filter(([,v])=>v);
-  $('#filter').classList.toggle('applied',!!active.length || sort!=='Latest');
+  const filtered=active.length>0 || sort!=='Latest';
+  $('#filter').classList.toggle('applied',filtered);
+  $('#clear').hidden=!filtered&&!q;
   const rows = data.filter(t=>{
     if((view==='resolved') !== (t.status==='Solved') || (view==='mine' && t.owner!==me.id)) return false;
     if(!active.every(([k,v])=>String(t[k]??'none')===v)) return false;
@@ -247,7 +252,23 @@ function list(){
       ${avatar(t.person)}<div><b>${safe(t.title)}</b><small>${safe(t.person)} · #${t.id}</small></div>
       <span class="status"><i class="s${states.indexOf(t.status)}"></i>${label(t.status)}</span>
       <time>${stamp}</time></a>`;
-  }).join('') || '<p class="empty">No tickets in this view.</p>';
+  }).join('') || emptyState(q || active.length);
+}
+function emptyState(searching){
+  const [title,copy]=searching?['No matching tickets','Try a different search or clear your filters.']:
+    view==='resolved'?['No resolved tickets yet','Finished conversations will appear here.']:
+    view==='mine'?['Nothing assigned to you','Open the inbox to pick up a ticket.']:
+    staff?['Your inbox is clear','New support requests will appear here.']:
+    ['How can we help?','Create a ticket to start a conversation with support.'];
+  return `<div class="empty">
+    <svg viewBox="0 0 100 84" aria-hidden="true">
+      <path fill="#eef2ff" stroke="none" d="M10 54 25 24H75L90 54V72H10Z"/>
+      <g transform="rotate(-9 49 35)"><rect x="26" y="10" width="46" height="50" rx="6" fill="white" stroke="#91a6f5"/>
+      <path d="M37 24H60M37 32H54M37 40H47" stroke="#6884ed" stroke-width="3"/></g>
+      <path fill="#dae4ff" stroke="#5072ec" d="M10 51H36Q40 62 50 62T64 51H90V70Q90 75 85 75H15Q10 75 10 70Z"/>
+      <path d="M83 6V18M77 12H89M11 25H19M15 21V29" stroke="#244af0" stroke-width="2.5"/>
+    </svg><strong>${title}</strong><p>${copy}</p>
+    ${!searching && view==='mine'?'<a href="#inbox">Browse inbox →</a>':''}</div>`;
 }
 
 function field(t,key,title){
@@ -261,29 +282,54 @@ function detail(t){
   panel.innerHTML = `<div class="bar"><a href="#${view}">← ${views[view]}</a><time id="due"></time></div>
     <h1>${safe(t.title)}</h1><small>#${t.id} · ${safe(t.person)}</small>
     ${staff?`<div class="fields">${field(t,'status','Status')}${field(t,'priority','Priority')}${field(t,'owner','Assignee')}</div>`:`<p class="summary">${label(t.status)} · ${t.priority} priority</p>`}
+    <div class="thread-title"><h2>Conversation</h2>${staff&&!t.owner?'<button id="claim">Assign to me</button>':''}</div>
     <div id="thread"></div>
     <form id="reply"><textarea maxlength="10000" required rows="3" placeholder="Write a reply…" aria-label="Reply"></textarea>
-    <div class="bar"><small>Visible in this ticket</small><button class="primary">Add reply</button></div></form>`;
+    <div class="bar"><small>${!staff&&t.status==='Solved'?'Replying reopens this ticket.':'Ctrl / ⌘ + Enter to reply'}</small><button class="primary">Add reply</button></div></form>`;
   $('#due').textContent=deadline(t);
+  $('#due').title=new Date(t.due).toLocaleString();
+  if($('#claim'))$('#claim').onclick=()=>{
+    const owner=panel.querySelector('[name=owner]');
+    owner.value=me.id;
+    owner.dispatchEvent(new Event('change'));
+  };
 
   panel.querySelectorAll('select').forEach(el=>el.onchange=async()=>{
     const value=el.name==='owner'?Number(el.value)||null:el.value;
     el.disabled=true;
+    if($('#claim'))$('#claim').disabled=true;
     try{
       await request('update',{id:t.id,field:el.name,value});
       t[el.name]=value;
-      if($('#due'))$('#due').textContent=deadline(t);
+      if(panel.contains(el)){
+        $('#due').textContent=deadline(t);
+        if(el.name==='owner'){
+          detail(t);
+          $('article select[name=owner]').focus({preventScroll:true});
+        }
+        notify('Ticket updated.');
+      }
     }catch(err){el.value=t[el.name]??'';notify(err.message)}
-    finally{el.disabled=false}
+    finally{el.disabled=false;if($('#claim'))$('#claim').disabled=false}
   });
   function thread(){
     $('#thread').innerHTML=t.messages.map(m=>`<div class="message">${avatar(m.person)}<div>
-      <b>${safe(m.person)}</b> <time>${day(m.time)} · ${time(m.time)}</time><p>${safe(m.body)}</p></div></div>`).join('');
+      <b>${safe(m.person)}</b>${m.author===me.id?' <span class="you">You</span>':''} <time>${day(m.time)} · ${time(m.time)}</time><p>${safe(m.body)}</p></div></div>`).join('');
   }
   thread();
   const input=$('#reply textarea');
   input.value=drafts.get(t.id)||'';
-  input.oninput=()=>drafts.set(t.id,input.value);
+  input.oninput=()=>{
+    drafts.set(t.id,input.value);
+    $('#reply button').disabled=!input.value.trim();
+  };
+  input.oninput();
+  input.onkeydown=e=>{
+    if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&!e.isComposing){
+      e.preventDefault();
+      if(input.value.trim())input.form.requestSubmit();
+    }
+  };
 
   submit($('#reply'),async()=>{
     await request('reply',{id:t.id,body:input.value});
@@ -341,6 +387,7 @@ options.onchange=list;
 options.onreset=()=>queueMicrotask(list);
 options.onsubmit=e=>{e.preventDefault();options.hidePopover()};
 query.oninput=list;
+$('#clear').onclick=()=>{reset();list();$('#filter').focus()};
 function search(){
   if($('#queue').hidden){
     location.hash=view;

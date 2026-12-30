@@ -119,3 +119,55 @@ summary{color:var(--blue);cursor:pointer;font-weight:600}
 .password-field input{padding-right:76px}
 .password-field button{position:absolute;right:4px;bottom:4px;color:var(--blue);font-size:14px}
 .password-hint{font-size:13px;color:var(--muted);margin-top:-12px}
+
+/* Quiet empty states and workspace actions */
+.empty{text-align:center;display:grid;justify-items:center;padding:clamp(56px,12vh,140px) 0;border-top:1px solid var(--line);margin-top:38px}
+.empty svg{width:94px;height:80px;margin-bottom:20px}
+.empty strong{color:var(--ink,#151722);font-size:23px;letter-spacing:-.035em}
+.empty p{max-width:390px;font-size:16px}
+.empty a,#clear,#claim{color:var(--blue);font-weight:600;font-size:15px}
+.empty a{margin-top:18px}
+.tone-1{background:#e5f6ef;color:#17634c}
+.tone-2{background:#f2ebff;color:#6d38ac}
+.tone-3{background:#ffeddf;color:#984420}
+.tone-4{background:#dff4ff;color:#155477}
+button:disabled,button:disabled:hover{opacity:.5;cursor:default}
+button,a,input,select,textarea{transition:background-color .14s,border-color .14s}
+#account{padding:20px 22px;box-shadow:0 8px 30px #1c284017}
+#account small,.member select{text-transform:capitalize}
+#account a{padding:10px 0;margin:0;border:0;color:inherit}
+#account small{padding-bottom:14px;border-bottom:1px solid var(--line);margin-bottom:6px}
+#account button{border-top:1px solid var(--line);border-radius:0;width:100%;justify-content:start;padding-top:9px;margin-top:5px}
+#settings h1{margin-bottom:10px}
+#settings summary{font-weight:600}
+#settings form{margin-bottom:40px}
+#settings .member button{font-size:15px}
+#auth button.primary{min-height:48px}
+#auth input:focus,#settings input:focus{outline:0;border-color:var(--blue);box-shadow:0 0 0 3px #153af014}
+
+/* Conversation */
+.thread-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;min-height:40px}
+.thread-title h2{font-size:20px;letter-spacing:-.03em}
+.fields{margin-bottom:18px}
+.message{margin-bottom:26px}
+.message>div{flex:1;min-width:0}
+.message time{float:right;margin-top:3px}
+.message p{color:#333742}
+.you{font-size:13px;color:var(--blue);margin-left:5px;font-weight:500}
+#reply{border:1px solid #d5d9e3;border-radius:14px;padding:14px;margin-top:38px}
+#reply:focus-within{border-color:#6a7df7;box-shadow:0 0 0 3px #153af00d}
+#reply textarea{border:none;outline:none;margin:0;padding:6px;min-height:86px}
+#reply small{font-size:13px;padding-left:6px}
+#reply button{min-height:40px}
+@media(max-width:700px){
+ .message time{float:none;margin-top:2px}
+ .empty{margin-top:20px}
+ #clear,#filter{font-size:14px;padding:0 5px}
+ #filter svg{width:18px}
+ #reply small{font-size:12px;max-width:48%}
+ #reply{padding:10px}
+ #claim{font-size:14px;padding:0 4px}
+ article h1{font-size:28px}
+ .fields{margin-top:20px;padding-bottom:20px}
+ .thread-title h2{font-size:18px}
+}
