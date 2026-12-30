@@ -1,0 +1,9 @@
+data/
+*.sqlite*
+.env*
+node_modules/
+*.log
+*.db*
+*.pem
+mockups/
+login-preview.png

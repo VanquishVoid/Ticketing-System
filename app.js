@@ -1,0 +1,344 @@
+const $ = s => document.querySelector(s);
+const safe = s => String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const levels=['Urgent','High','Normal','Low'], states=['Open','In progress','Waiting','Solved'];
+const minute=60000;
+let data=[], people=[], me, staff;
+const roles=['user','agent','admin'];
+const fields = `<label>Full name<input name="name" autocomplete="name" maxlength="60" required></label>`;
+const email = '<label>Email<input name="email" type="email" autocomplete="username" required maxlength="254"></label>';
+const password = '<label>New password<input name="password" type="password" autocomplete="new-password" placeholder="At least 12 characters" minlength="12" maxlength="256" required></label>';
+const values=form=>Object.fromEntries(new FormData(form));
+const initials=name=>safe(name.trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase());
+function avatar(name){return `<span aria-hidden="true" class="avatar">${initials(name)}</span>`}
+let timer;
+function notify(message){
+  const el=$('#notice');
+  ($('dialog').open?$('dialog'):document.body).append(el);
+  el.textContent=message;
+  el.hidden=false;
+  clearTimeout(timer);
+  timer=setTimeout(()=>el.hidden=true,5000);
+}
+async function request(path,body){
+  const res=await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+  const result=await res.json();
+  if(!res.ok){
+    if(res.status===401 && me && path!=='password') location.reload();
+    throw Error(result.error);
+  }
+  return result;
+}
+function submit(form,fn){
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    const btn=form.querySelector('.primary');
+    if(btn.disabled)return;
+    btn.disabled=true;
+    try{await fn(values(form))}catch(err){notify(err.message)}
+    finally{btn.disabled=false}
+  };
+}
+function auth({setup,hosted}){
+  const title=setup?'Create your admin account':'Welcome back';
+  document.title=title+' · Relay';
+  $('#auth').hidden=false;
+  $('#auth').innerHTML=`<h1>${title}</h1>
+    <p>${setup?'Set up the first account for this helpdesk.':'Sign in to your Relay workspace.'}</p>
+    <form>${setup?fields:''}${email}${setup?password:'<label>Password<input name="password" type="password" autocomplete="current-password" required></label>'}
+    ${setup&&hosted?'<label>Setup key<input type="password" name="token" required></label>':''}
+    <button class="primary">${setup?'Create account':'Sign in'}</button></form>
+    ${setup?'':'<small>Need access? Contact your administrator.</small>'}`;
+  submit($('#auth form'),async body=>{
+    await request(setup?'setup':'login',body);
+    history.replaceState(null,'','/');location.reload();
+  });
+}
+async function refresh(){
+  const state=await request('state');
+  if(!state.user){
+    if(me)location.reload();
+    else auth(state);
+    return false;
+  }
+  if(me && (me.id!==state.user.id || me.role!==state.user.role)){
+    location.reload();
+    return false;
+  }
+  me=state.user;
+  staff=me.role!=='user';
+  data=state.tickets;
+  people=state.people;
+  const owner=options.elements.owner;
+  const previous=owner.value;
+  owner.length=1;
+  owner.add(new Option('Unassigned','none'));
+  for(const p of people.filter(p=>p.active&&p.role!=='user'))owner.add(new Option(p.name,p.id));
+  owner.value=previous;
+  if(owner.selectedIndex<0)owner.selectedIndex=0;
+  return true;
+}
+function roleOptions(role){
+  return roles.map(r=>`<option ${r===role?'selected':''}>${r}</option>`).join('');
+}
+function settings(team){
+  const panel=$('#settings');
+  if(!team){
+    panel.innerHTML=`<h1>Account</h1><small>${safe(me.email)} · ${me.role}</small>
+      <form><label>Current password<input name="current" type="password" autocomplete="current-password" required></label>
+      ${password}<button class="primary">Change password</button></form>`;
+    submit($('#settings form'),async body=>{
+      await request('password',body);
+      $('#settings form').reset();
+      notify('Password changed. Other sessions have been signed out.');
+    });
+    return;
+  }
+  panel.innerHTML=`<h1>People</h1><details><summary>Add account</summary>
+    <form>${fields}${email}<label>Role<select name="role">${roleOptions('user')}</select></label>
+    ${password}<button class="primary">Create account</button></form></details>
+    ${people.map(p=>`<div class="member" data-id="${p.id}">${avatar(p.name)}
+      <div><b>${safe(p.name)}</b><small>${safe(p.email)}</small></div>
+      ${p.id===me.id?'<small>You · admin</small>':`<select aria-label="Role for ${safe(p.name)}">${roleOptions(p.role)}</select>
+      <button>${p.active?'Disable':'Enable'}</button>`}</div>`).join('')}`;
+  submit($('#settings form'),async body=>{
+    await request('users',body);
+    await refresh();
+    settings(true);
+    notify('Account created.');
+  });
+  for(const row of panel.querySelectorAll('.member')){
+    const p=people.find(item=>item.id===Number(row.dataset.id));
+    if(p.id===me.id)continue;
+    const select=row.querySelector('select');
+    async function update(active){
+      try{
+        await request('member',{id:p.id,role:select.value,active});
+        await refresh();
+        settings(true);
+        notify('Access updated.');
+      }catch(err){select.value=p.role;notify(err.message)}
+    }
+    select.onchange=()=>{
+      if(confirm('Change access for '+p.email+' to '+select.value+'?'))update(Boolean(p.active));
+      else select.value=p.role;
+    };
+    row.querySelector('button').onclick=()=>{
+      if(confirm((p.active?'Disable ':'Enable ')+p.email+'?'))update(!p.active);
+    };
+  }
+}
+async function start(){
+  if(!await refresh())return;
+  document.body.classList.remove('guest');
+  $('main').hidden=false;
+  $('.profile').innerHTML=initials(me.name);
+  $('nav a[href="#mine"]').hidden=!staff;
+  if(!staff)views.inbox=$('nav a').textContent='My tickets';
+  $('#account').innerHTML=`<b>${safe(me.name)}</b><small>${me.role}</small>
+    ${me.role==='admin'?'<a href="#people">People</a>':''}
+    ${staff?'<a href="#analytics">Analytics</a>':''}
+    <a href="#settings">Account</a><button>Sign out</button>`;
+  $('#account button').onclick=async()=>{
+    try{await request('logout',{});history.replaceState(null,'','/');location.reload()}catch(err){notify(err.message)}
+  };
+  window.addEventListener('hashchange',render);
+  render();
+  setInterval(async()=>{
+    if(document.activeElement.matches('select,textarea') || document.hidden || $('dialog').open || !$('#settings').hidden || options.matches(':popover-open'))return;
+    try{
+      const old=JSON.stringify(data);
+      if(await refresh() && $('#settings').hidden && !$('dialog').open){
+        if(old!==JSON.stringify(data) && !document.activeElement.matches('select,textarea,input')){
+          const y=scrollY;
+          render();
+          scrollTo(0,y);
+        }else if(!$('#queue').hidden)list();
+      }
+      const opened=data.find(t=>t.id===Number(location.hash.split("/")[1]));
+      if(opened && $("#due"))$("#due").textContent=deadline(opened);
+    }catch(err){notify(err.message)}
+  },30000);
+}
+const views = {inbox:'Inbox', mine:'My tickets', resolved:'Resolved'};
+const drafts = new Map();
+const options = $('#options'), query = $('#query');
+const choices={status:states.slice(0,3),priority:levels};
+for (const [key, values] of Object.entries(choices)) {
+  for (const value of values) options.elements[key].add(new Option(value,value));
+}
+let view = 'inbox';
+const label = s => s==='Solved' ? 'Resolved' : s;
+const latest = t => t.messages.at(-1).time;
+const time = ms => new Date(ms).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+function day(ms){
+  const date = new Date(ms), today = new Date();
+  if(date.toDateString()===today.toDateString()) return 'Today';
+  today.setDate(today.getDate()-1);
+  if(date.toDateString()===today.toDateString()) return 'Yesterday';
+  return date.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
+}
+function deadline(t){
+  const n = Math.ceil((t.due-Date.now())/minute);
+  return t.status==='Solved'?'Resolved':n<=0?'Overdue':'Due in '+(n<60?n+'m':Math.floor(n/60)+'h '+n%60+'m');
+}
+function list(){
+  const q = query.value.trim().toLowerCase();
+  const {sort,...filters} = Object.fromEntries(new FormData(options));
+  const active = Object.entries(filters).filter(([,v])=>v);
+  $('#filter').classList.toggle('applied',!!active.length || sort!=='Latest');
+  const rows = data.filter(t=>{
+    if((view==='resolved') !== (t.status==='Solved') || (view==='mine' && t.owner!==me.id)) return false;
+    if(!active.every(([k,v])=>String(t[k]??'none')===v)) return false;
+    return [t.title,t.person,'#'+t.id,people.find(p=>p.id===t.owner)?.name,t.priority,label(t.status),...t.messages.map(m=>m.body)].join(' ').toLowerCase().includes(q);
+  });
+  const compare = {
+    Latest:(a,b)=>latest(b)-latest(a),
+    Priority:(a,b)=>levels.indexOf(a.priority)-levels.indexOf(b.priority),
+    'Due first':(a,b)=>a.due-b.due
+  };
+  rows.sort(compare[sort]);
+  let group = '';
+  $('#list').innerHTML = rows.map(t=>{
+    const date = day(latest(t));
+    const next = sort==='Latest'?date:sort==='Priority'?t.priority:'By deadline';
+    const heading = next!==group ? `<h2>${next}</h2>` : '';
+    group = next;
+    const stamp = sort==='Due first'?deadline(t):sort==='Latest'||date==='Today'?time(latest(t)):date;
+    return `${heading}<a class="ticket" href="#${view}/${t.id}">
+      ${avatar(t.person)}<div><b>${safe(t.title)}</b><small>${safe(t.person)} · #${t.id}</small></div>
+      <span class="status"><i class="s${states.indexOf(t.status)}"></i>${label(t.status)}</span>
+      <time>${stamp}</time></a>`;
+  }).join('') || '<p class="empty">No tickets in this view.</p>';
+}
+
+function field(t,key,title){
+  const entries=key==='owner'?[['','Unassigned'],...people.filter(p=>p.active&&p.role!=='user').map(p=>[p.id,p.name])]:
+    (key==='status'?states:levels).map(v=>[v,label(v)]);
+  return `<label>${title}<select name="${key}">${entries.map(([id,text])=>
+    `<option value="${id}" ${t[key]===id?'selected':''}>${safe(text)}</option>`).join('')}</select></label>`;
+}
+function detail(t){
+  const panel = $('article');
+  panel.innerHTML = `<div class="bar"><a href="#${view}">← ${views[view]}</a><time id="due"></time></div>
+    <h1>${safe(t.title)}</h1><small>#${t.id} · ${safe(t.person)}</small>
+    ${staff?`<div class="fields">${field(t,'status','Status')}${field(t,'priority','Priority')}${field(t,'owner','Assignee')}</div>`:`<p class="summary">${label(t.status)} · ${t.priority} priority</p>`}
+    <div id="thread"></div>
+    <form id="reply"><textarea maxlength="10000" required rows="3" placeholder="Write a reply…" aria-label="Reply"></textarea>
+    <div class="bar"><small>Visible in this ticket</small><button class="primary">Add reply</button></div></form>`;
+  $('#due').textContent=deadline(t);
+
+  panel.querySelectorAll('select').forEach(el=>el.onchange=async()=>{
+    const value=el.name==='owner'?Number(el.value)||null:el.value;
+    el.disabled=true;
+    try{
+      await request('update',{id:t.id,field:el.name,value});
+      t[el.name]=value;
+      if($('#due'))$('#due').textContent=deadline(t);
+    }catch(err){el.value=t[el.name]??'';notify(err.message)}
+    finally{el.disabled=false}
+  });
+  function thread(){
+    $('#thread').innerHTML=t.messages.map(m=>`<div class="message">${avatar(m.person)}<div>
+      <b>${safe(m.person)}</b> <time>${day(m.time)} · ${time(m.time)}</time><p>${safe(m.body)}</p></div></div>`).join('');
+  }
+  thread();
+  const input=$('#reply textarea');
+  input.value=drafts.get(t.id)||'';
+  input.oninput=()=>drafts.set(t.id,input.value);
+
+  submit($('#reply'),async()=>{
+    await request('reply',{id:t.id,body:input.value});
+    drafts.delete(t.id);
+    await refresh();
+    if(panel.contains(input)){
+      render();
+      $('#reply').scrollIntoView({block:'center'});
+    }
+  });
+}
+function analytics(){
+  $('#analytics').innerHTML=`<a href="#inbox">← Inbox</a><h1>Analytics</h1><small>${data.length} tickets · All time</small>
+    <h2>By status</h2>${states.map(s=>{
+      const count=data.filter(t=>t.status===s).length;
+      return `<div class="metric">${label(s)}<progress aria-label="${label(s)}" max="${data.length||1}" value="${count}"></progress><b>${count}</b></div>`;
+    }).join('')}`;
+}
+function reset(){
+  options.reset();
+  query.hidden=true;
+  query.value='';
+}
+function render(){
+  const [page,id]=location.hash.slice(1).split('/');
+  const stats=staff&&page==='analytics';
+  const manage=page==='settings'||(me.role==='admin'&&page==='people');
+  $('#settings').hidden=!manage;
+  if(manage)settings(page==='people');
+  const next=Object.hasOwn(views,page)?page:'inbox';
+  if(view!==next) reset();
+  view=next;
+  const t=data.find(row=>row.id===Number(id));
+  const showList=!manage&&!stats&&!t;
+  $('#account').hidePopover();
+  options.hidePopover();
+  $('#queue').hidden=!showList;
+  $('article').hidden=!t||stats||manage;
+  $('#analytics').hidden=!stats;
+  $('#heading').textContent=views[view];
+  options.elements.status.closest('label').hidden=view==='resolved';
+  options.elements.owner.closest('label').hidden=!staff||view==='mine';
+  for(const a of document.querySelectorAll('nav a')){
+    if(!manage && !stats && a.hash==='#'+view) a.setAttribute('aria-current','page');
+    else a.removeAttribute('aria-current');
+  }
+  document.title=(stats?'Analytics':t?t.title:views[view])+' · Relay';
+  if(manage)document.title=(page==='people'?'People':'Account')+' · Relay';
+  else if(stats) analytics();
+  else if(t) detail(t);
+  else list();
+  window.scrollTo(0,0);
+}
+options.onchange=list;
+options.onreset=()=>queueMicrotask(list);
+options.onsubmit=e=>{e.preventDefault();options.hidePopover()};
+query.oninput=list;
+function search(){
+  if($('#queue').hidden){
+    location.hash=view;
+    return;
+  }
+  query.hidden=false;
+  query.focus();
+}
+$('#search').onclick=()=>{
+  if($('#queue').hidden) window.addEventListener('hashchange',search,{once:true});
+  search();
+};
+document.onkeydown=e=>{
+  if(me && e.key==='/' && !e.target.matches('input,textarea,select') && !$('dialog').open){
+    e.preventDefault();
+    $('#search').click();
+  }
+  if(e.key==='Escape' && e.target===query){query.value='';query.hidden=true;list()}
+};
+
+$('#new').onclick=()=>{
+  const sel=$('#create select[name=requester]');
+  sel.parentElement.hidden=!staff;
+  sel.length=0;
+  for(const p of people.filter(p=>p.active))sel.add(new Option(p.name+' · #'+p.id,p.id));
+  sel.value=me.id;
+  $('dialog').showModal();
+};
+$('#close').onclick=()=>$('dialog').close();
+submit($('#create'),async body=>{
+  const {id}=await request('tickets',{...body,requester:Number(body.requester)});
+  $('dialog').close();
+  $('#create').reset();
+  reset();
+  await refresh();
+  location.hash='inbox/'+id;
+});
+start().catch(err=>notify(location.protocol==='file:'?'Start Relay with npm start and open http://127.0.0.1:3210':err.message));
+
+

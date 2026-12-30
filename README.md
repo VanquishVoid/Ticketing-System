@@ -1,0 +1,24 @@
+# Relay
+
+A small, single-server helpdesk with a Node.js API and SQLite storage. The web app and API share one origin. No external runtime packages are required.
+
+## Run locally
+
+Use Node.js 24.12 or newer. Run `npm start` from the repository and open [Relay](http://127.0.0.1:3210). The first person on this computer to finish setup creates the admin account. Complete setup before sharing access. Local mode binds only to loopback. Keep port 3210 private and do not proxy local mode.
+
+Run `npm test` for an isolated API and persistence test. The Node 24 SQLite experimental warning is expected.
+
+## Accounts and tickets
+
+- Admins use the avatar menu → People to create accounts, change roles, or disable access. Have each person change their initial password under Account. There is no email delivery or automated password recovery.
+- Admins and agents can open a ticket for an active account, assign staff, change status and priority, reply, and view analytics. The first message records the actual author.
+- Users see their own active and resolved tickets. Replying to a waiting or resolved ticket reopens it.
+- Initial deadlines are 1, 4, 8 or 24 hours for urgent, high, normal or low priority. Changes to priority leave the initial deadline intact.
+- Sessions expire after 12 hours. Changing a password revokes other sessions. Disabling access or changing a role invalidates all sessions for that account.
+- Browser-only demo records are separate from the database. Data lives in `data/relay.sqlite` by default. Keep the database and its WAL files together. Stop the server before copying the directory for a backup.
+
+## Deploy with HTTPS
+
+Build the included Dockerfile. Use one instance with a persistent volume mounted at `/data` writable by the node user (UID 1000). Forward HTTPS traffic to PORT (default 3210). Set PUBLIC_ORIGIN to the exact public HTTPS origin without a trailing slash. Set SETUP_TOKEN to a private random value of at least 32 characters using your host's secret manager. Open the site, enter this key at first setup, and remove the environment secret once your admin exists. Never put secrets in Git. Health check path is `/health`.
+
+For a non-container deployment also set NODE_ENV=production and DATA_DIR to a persistent writable directory. Use a private upstream behind the HTTPS endpoint. Configure backups and request limits on the host. The app reads the visible queue with its conversations into memory and is intended for small teams. It does not support multiple server replicas.

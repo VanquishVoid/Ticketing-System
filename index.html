@@ -1,0 +1,54 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Inbox · Relay</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="guest">
+<header>
+ <a class="brand" href="#inbox"><svg viewBox="0 0 35 40" aria-hidden="true"><path fill="#153af0" d="M0 0H25L34 9V18L26 24H15L0 40V22L12 11Z"/><path fill="#0922c4" d="M0 22L12 11H25L34 18L25 24Z"/><path fill="#143eff" d="M1 22H18L35 40H21Z"/></svg>Relay</a>
+ <nav><a href="#inbox">Inbox</a><a href="#mine">My tickets</a><a href="#resolved">Resolved</a></nav>
+ <button id="search" title="Search tickets (/)" aria-label="Search tickets"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="8"/><path d="M16 16L22 22"/></svg></button>
+ <button class="avatar profile" popovertarget="account" aria-label="Account and analytics"></button>
+ <div id="account" popover></div>
+</header>
+<section id="auth" hidden></section>
+<div id="notice" role="alert" hidden></div>
+<main hidden>
+ <section id="settings" hidden></section>
+ <section id="queue">
+  <div class="bar"><h1 id="heading"></h1>
+   <button id="filter" popovertarget="options"><svg viewBox="0 0 24 24"><path d="M2 5H6M10 5H22M2 12H14M18 12H22M2 19H8M12 19H22"/><circle cx="8" cy="5" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="19" r="2"/></svg>Filter</button>
+   <button class="primary" id="new"><svg viewBox="0 0 24 24"><path d="M12 3V21M3 12H21"/></svg>New ticket</button>
+  </div>
+  <form id="options" popover>
+   <label>Status<select name="status"><option value="">Any status</option></select></label>
+   <label>Priority<select name="priority"><option value="">Any priority</option></select></label>
+   <label>Assignee<select name="owner"><option value="">Anyone</option></select></label>
+   <label>Sort by<select name="sort"><option>Latest</option><option>Priority</option><option>Due first</option></select></label>
+   <div class="bar"><button type="reset">Reset</button><button class="primary">Done</button></div>
+  </form>
+  <input id="query" type="search" placeholder="Search this view by subject, name or ID" aria-label="Search this view" hidden>
+  <div id="list"></div>
+ </section>
+ <article hidden></article>
+ <section id="analytics" hidden></section>
+</main>
+<dialog>
+ <form id="create">
+ <div class="bar"><h2>New ticket</h2><button type="button" id="close" aria-label="Close">✕</button></div>
+ <label>Requester<select name="requester"></select></label>
+ <label>Subject<input name="title" required maxlength="120" pattern=".*\S.*"></label>
+ <label>Priority<select name="priority"><option>Normal</option><option>High</option><option>Urgent</option><option>Low</option></select></label>
+ <label>Description<textarea name="body" maxlength="10000" required rows="5"></textarea></label>
+ <button class="primary">Create ticket</button>
+ </form>
+</dialog>
+<script src="app.js"></script>
+</body>
+</html>
+
+
