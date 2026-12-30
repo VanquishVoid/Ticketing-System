@@ -16,7 +16,7 @@ mkdirSync(dir,{recursive:true});
 const db = new DatabaseSync(join(dir,'relay.sqlite'));
 db.exec(`
   PRAGMA foreign_keys=ON;
-  PRAGMA journal_mode=WAL;
+  PRAGMA journal_mode=${process.env.SQLITE_JOURNAL==='DELETE'?'DELETE':'WAL'};
   CREATE TABLE IF NOT EXISTS users(
     id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE NOT NULL, secret TEXT NOT NULL,
     role TEXT NOT NULL CHECK(role IN ('user','agent','admin')), active INTEGER DEFAULT 1
@@ -225,5 +225,6 @@ const server=createServer(async(req,res)=>{
     res.end(JSON.stringify({error:e.status?e.message:'Unable to complete request.'}));
   }
 });
-server.listen(port,hosted?'0.0.0.0':'127.0.0.1',()=>console.log('Relay running at '+origin));
+const bindAddress=hosted?(process.env.IP || '0.0.0.0'):'127.0.0.1';
+server.listen(port,bindAddress,()=>console.log('Relay running at '+origin));
 

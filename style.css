@@ -115,3 +115,7 @@ summary{color:var(--blue);cursor:pointer;font-weight:600}
 #reply textarea{margin-top:8px}
 @media(max-width:600px){.member{flex-wrap:wrap}.member div{min-width:70%}.member select{margin-left:auto}.guest header{padding-bottom:12px}}
 
+.password-field{position:relative}
+.password-field input{padding-right:76px}
+.password-field button{position:absolute;right:4px;bottom:4px;color:var(--blue);font-size:14px}
+.password-hint{font-size:13px;color:var(--muted);margin-top:-12px}

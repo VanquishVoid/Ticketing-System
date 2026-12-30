@@ -6,7 +6,45 @@ let data=[], people=[], me, staff;
 const roles=['user','agent','admin'];
 const fields = `<label>Full name<input name="name" autocomplete="name" maxlength="60" required></label>`;
 const email = '<label>Email<input name="email" type="email" autocomplete="username" required maxlength="254"></label>';
-const password = '<label>New password<input name="password" type="password" autocomplete="new-password" placeholder="At least 12 characters" minlength="12" maxlength="256" required></label>';
+const password = '<label>New password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required></label>';
+function passwordControls(form){
+  for(const input of form.querySelectorAll('input[type=password]:not([name=token])')){
+    const label=input.parentElement;
+    const group=document.createElement('div');
+    group.className='password-field';
+    label.before(group);
+    group.append(label);
+    const toggle=document.createElement('button');
+    toggle.type='button';
+    function reveal(visible){
+      input.type=visible?'text':'password';
+      toggle.textContent=visible?'Hide':'Show';
+      toggle.setAttribute('aria-label',toggle.textContent+' '+label.firstChild.textContent.toLowerCase());
+    }
+    reveal(false);
+    toggle.onclick=()=>reveal(input.type==='password');
+    group.append(toggle);
+    const hint=document.createElement('span');
+    function validate(){
+      const remaining=12-input.value.trim().length;
+      const message=remaining+' more character'+(remaining===1?'':'s')+' needed.';
+      hint.textContent=!input.value?'At least 12 characters. Try a phrase of 15 or more.':remaining>0?message:'Minimum length met.';
+      input.setCustomValidity(input.value && remaining>0?message:'');
+    }
+    if(input.autocomplete==='new-password'){
+      hint.id='password-hint-'+(form.closest('section')?.id || 'form');
+      hint.className='password-hint';
+      input.setAttribute('aria-describedby',hint.id);
+      group.after(hint);
+      input.oninput=validate;
+      validate();
+    }
+    form.addEventListener('reset',()=>{
+      reveal(false);
+      if(input.autocomplete==='new-password')queueMicrotask(validate);
+    });
+  }
+}
 const values=form=>Object.fromEntries(new FormData(form));
 const initials=name=>safe(name.trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase());
 function avatar(name){return `<span aria-hidden="true" class="avatar">${initials(name)}</span>`}
@@ -29,6 +67,7 @@ async function request(path,body){
   return result;
 }
 function submit(form,fn){
+  passwordControls(form);
   form.onsubmit=async e=>{
     e.preventDefault();
     const btn=form.querySelector('.primary');
