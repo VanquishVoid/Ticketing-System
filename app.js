@@ -80,16 +80,39 @@ function submit(form,fn){
     finally{btn.disabled=false}
   };
 }
+function welcome(state){
+  $('.brand').href='#home';
+  $('#welcome').hidden=false;
+  function navigate(){
+    const home=!state.setup&&!['#login','#register'].includes(location.hash);
+    $('#welcome').classList.toggle('landing',home);
+    $('#notice').hidden=true;
+    if(home){
+      document.title='Relay · Harborview College';
+      $('#auth').innerHTML=`<h1>Campus support,<br>simplified<span>.</span></h1>
+        <p>Report IT and facilities issues and track your requests in one place.</p>
+        <div class="actions"><a class="primary" href="#login">Sign in
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></a>
+        <a id="register" href="#register">Request access</a></div>`;
+    }else if(!state.setup && location.hash==='#register')register();
+    else auth(state);
+    $('#auth h1').tabIndex=-1;
+    $('#auth h1').focus({preventScroll:true});
+    window.scrollTo(0,0);
+  }
+  window.addEventListener('hashchange',navigate);
+  navigate();
+}
 function auth({setup,hosted}){
   const title=setup?'Create your admin account':'Welcome back';
   document.title=title+' · Relay';
   $('#auth').hidden=false;
   $('#auth').innerHTML=`<h1>${title}</h1>
-    <p>${setup?'Set up the first account for this helpdesk.':'Sign in to your Relay workspace.'}</p>
+    <p>${setup?'Set up Harborview College support.':'Sign in with your campus account.'}</p>
     <form>${setup?fields:''}${email}${setup?password:'<label>Password<input name="password" type="password" autocomplete="current-password" required></label>'}
     ${setup&&hosted?'<label>Setup key<input type="password" name="token" required></label>':''}
     <button class="primary">${setup?'Create account':'Sign in'}</button></form>
-    ${setup?'':'<small>Need access? Contact your administrator.</small>'}`;
+    ${setup?'':'<div class="switch">New to Relay? <a href="#register">Request access</a></div>'}`;
   submit($('#auth form'),async body=>{
     await request(setup?'setup':'login',body);
     history.replaceState(null,'','/');location.reload();
@@ -99,7 +122,7 @@ async function refresh(){
   const state=await request('state');
   if(!state.user){
     if(me)location.reload();
-    else auth(state);
+    else welcome(state);
     return false;
   }
   if(me && (me.id!==state.user.id || me.role!==state.user.role)){
@@ -110,6 +133,13 @@ async function refresh(){
   staff=me.role!=='user';
   data=state.tickets;
   people=state.people;
+  departments=state.departments;
+  categories=state.categories;
+  alerts=state.alerts;
+  notifications();
+  loadOptions(options.elements.department,departments);
+  loadOptions(options.elements.category,categories);
+  if($('#peopleLink'))$('#peopleLink').textContent=people.some(p=>p.approval==='pending')?'People · Requests':'People';
   const owner=options.elements.owner;
   const previous=owner.value;
   owner.length=1;
@@ -135,30 +165,41 @@ function settings(team){
     });
     return;
   }
-  panel.innerHTML=`<h1>People</h1><details><summary>Add account</summary>
+  const pending=people.filter(p=>p.approval==='pending');
+  panel.innerHTML=`<h1>People</h1>
+    ${pending.length?`<h2>Access requests</h2><small>Verify the employee’s campus identity before approval.</small>
+      ${pending.map(p=>`<div class="member pending" data-id="${p.id}"><div><b>${safe(p.name)}</b><small>${safe(p.email)}</small></div>
+        <button data-approve="no">Decline</button><button class="primary" data-approve="yes">Approve</button></div>`).join('')}`:''}
+    <h2>Accounts</h2><details><summary>Add account</summary>
     <form>${fields}${email}<label>Role<select name="role">${roleOptions('user')}</select></label>
+    <label id="agentScope" hidden>Agent department<select name="department"><option value="">All departments</option>${optionsFor(departments)}</select></label>
     ${password}<button class="primary">Create account</button></form></details>
-    ${people.map(p=>`<div class="member" data-id="${p.id}">${avatar(p.name)}
+    ${people.filter(p=>p.approval==='approved').map(p=>`<div class="member" data-id="${p.id}">${avatar(p.name)}
       <div><b>${safe(p.name)}</b><small>${safe(p.email)}</small></div>
       ${p.id===me.id?'<small>You · admin</small>':`<select aria-label="Role for ${safe(p.name)}">${roleOptions(p.role)}</select>
+      <select class="scope" aria-label="Department for ${safe(p.name)}" ${p.role==='agent'?'':'hidden'}><option value="">All departments</option>${optionsFor(departments,p.department)}</select>
       <button>${p.active?'Disable':'Enable'}</button>`}</div>`).join('')}`;
+  reviewPeople();
+  $('#settings [name=role]').onchange=e=>$('#agentScope').hidden=e.target.value!=='agent';
   submit($('#settings form'),async body=>{
     await request('users',body);
     await refresh();
     settings(true);
     notify('Account created.');
   });
-  for(const row of panel.querySelectorAll('.member')){
+  for(const row of panel.querySelectorAll('.member:not(.pending)')){
     const p=people.find(item=>item.id===Number(row.dataset.id));
     if(p.id===me.id)continue;
     const select=row.querySelector('select');
+    const scope=row.querySelector('.scope');
+    scope.onchange=()=>update(Boolean(p.active));
     async function update(active){
       try{
-        await request('member',{id:p.id,role:select.value,active});
+        await request('member',{id:p.id,role:select.value,active,department:scope.value});
         await refresh();
         settings(true);
         notify('Access updated.');
-      }catch(err){select.value=p.role;notify(err.message)}
+      }catch(err){select.value=p.role;scope.value=p.department||'';notify(err.message)}
     }
     select.onchange=()=>{
       if(confirm('Change access for '+p.email+' to '+select.value+'?'))update(Boolean(p.active));
@@ -177,29 +218,44 @@ async function start(){
   $('nav a[href="#mine"]').hidden=!staff;
   if(!staff)views.inbox=$('nav a').textContent='My tickets';
   $('#account').innerHTML=`<b>${safe(me.name)}</b><small>${me.role}</small>
-    ${me.role==='admin'?'<a href="#people">People</a>':''}
-    ${staff?'<a href="#analytics">Analytics</a>':''}
+    ${me.role==='admin'?'<a id="peopleLink" href="#people">People</a><a href="#directory">Service directory</a>':''}
+    ${staff?`<a href="#analytics">${me.role==='admin'?'Analytics & reports':'Queue overview'}</a>`:''}
     <a href="#settings">Account</a><button>Sign out</button>`;
   $('#account button').onclick=async()=>{
     try{await request('logout',{});history.replaceState(null,'','/');location.reload()}catch(err){notify(err.message)}
   };
   window.addEventListener('hashchange',render);
   render();
-  setInterval(async()=>{
-    if(document.activeElement.matches('select,textarea') || document.hidden || $('dialog').open || !$('#settings').hidden || options.matches(':popover-open'))return;
+  let polling=false, pendingRender=false;
+  async function poll(){
+    if(polling||document.hidden||$('dialog').open||options.matches(':popover-open')||$('#alerts').matches(':popover-open'))return;
+    polling=true;
     try{
-      const old=JSON.stringify(data);
-      if(await refresh() && $('#settings').hidden && !$('dialog').open){
-        if(old!==JSON.stringify(data) && !document.activeElement.matches('select,textarea,input')){
+      const snapshot=()=>JSON.stringify([data,people,departments,categories]);
+      const old=snapshot();
+      if(await refresh() && !$('dialog').open){
+        pendingRender ||= old!==snapshot();
+        const removed=!$('article').hidden&&!data.some(t=>t.id===Number(location.hash.split('/')[1]));
+        const editing=document.activeElement.matches('select,textarea,input') || $('#settings:not([hidden]) details[open]') ||
+          Array.from(document.querySelectorAll('#settings:not([hidden]) form input')).some(input=>input.value) ||
+          $('#account').matches(':popover-open') || $('#alerts').matches(':popover-open') || options.matches(':popover-open');
+        if(removed || (pendingRender&&!editing)){
           const y=scrollY;
+          const file=$('article:not([hidden]) #reply input[type=file]');
           render();
+          if(!removed&&file?.files.length&&$('#reply'))$('#reply input[type=file]').replaceWith(file);
+          pendingRender=false;
           scrollTo(0,y);
+          if(removed)notify('This ticket is no longer in your queue.');
         }else if(!$('#queue').hidden)list();
       }
       const opened=data.find(t=>t.id===Number(location.hash.split("/")[1]));
       if(opened && $("#due"))$("#due").textContent=deadline(opened);
     }catch(err){notify(err.message)}
-  },30000);
+    finally{polling=false}
+  }
+  setInterval(poll,10000);
+  window.addEventListener('focus',poll);
 }
 const views = {inbox:'Inbox', mine:'My tickets', resolved:'Resolved'};
 const drafts = new Map();
@@ -233,11 +289,11 @@ function list(){
   const rows = data.filter(t=>{
     if((view==='resolved') !== (t.status==='Solved') || (view==='mine' && t.owner!==me.id)) return false;
     if(!active.every(([k,v])=>String(t[k]??'none')===v)) return false;
-    return [t.title,t.person,'#'+t.id,people.find(p=>p.id===t.owner)?.name,t.priority,label(t.status),...t.messages.map(m=>m.body)].join(' ').toLowerCase().includes(q);
+    return [t.title,t.person,t.department,t.category,t.room,'#'+t.id,people.find(p=>p.id===t.owner)?.name,t.priority,label(t.status),...t.messages.map(m=>m.body)].join(' ').toLowerCase().includes(q);
   });
   const compare = {
     Latest:(a,b)=>latest(b)-latest(a),
-    Priority:(a,b)=>levels.indexOf(a.priority)-levels.indexOf(b.priority),
+    Priority:(a,b)=>levels.indexOf(a.priority)-levels.indexOf(b.priority)||a.id-b.id,
     'Due first':(a,b)=>a.due-b.due
   };
   rows.sort(compare[sort]);
@@ -249,7 +305,7 @@ function list(){
     group = next;
     const stamp = sort==='Due first'?deadline(t):sort==='Latest'||date==='Today'?time(latest(t)):date;
     return `${heading}<a class="ticket" href="#${view}/${t.id}">
-      ${avatar(t.person)}<div><b>${safe(t.title)}</b><small>${safe(t.person)} · #${t.id}</small></div>
+      ${avatar(t.person)}<div><b>${safe(t.title)}</b><small>${safe(staff?t.person:t.category)} · ${safe(t.department)} · #${t.id}</small></div>
       <span class="status"><i class="s${states.indexOf(t.status)}"></i>${label(t.status)}</span>
       <time>${stamp}</time></a>`;
   }).join('') || emptyState(q || active.length);
@@ -272,25 +328,30 @@ function emptyState(searching){
 }
 
 function field(t,key,title){
-  const entries=key==='owner'?[['','Unassigned'],...people.filter(p=>p.active&&p.role!=='user').map(p=>[p.id,p.name])]:
-    (key==='status'?states:levels).map(v=>[v,label(v)]);
+  const entries=key==='owner'?[['','Unassigned'],...people.filter(p=>p.active&&p.role!=='user'&&(!p.department||p.department===t.department)).map(p=>[p.id,p.name+' · #'+p.id])]:
+    (key==='status'?states:key==='department'?departments:key==='category'?categories:levels).map(v=>[v,label(v)]);
+  if(key==='owner'&&t.owner&&!entries.some(([id])=>id===t.owner))entries.push([t.owner,t.assignee+' · Previous']);
   return `<label>${title}<select name="${key}">${entries.map(([id,text])=>
-    `<option value="${id}" ${t[key]===id?'selected':''}>${safe(text)}</option>`).join('')}</select></label>`;
+    `<option value="${safe(id)}" ${t[key]===id?'selected':''}>${safe(text)}</option>`).join('')}</select></label>`;
 }
 function detail(t){
   const panel = $('article');
+  const canWork=staff&&(!me.department||me.department===t.department);
   panel.innerHTML = `<div class="bar"><a href="#${view}">← ${views[view]}</a><time id="due"></time></div>
-    <h1>${safe(t.title)}</h1><small>#${t.id} · ${safe(t.person)}</small>
-    ${staff?`<div class="fields">${field(t,'status','Status')}${field(t,'priority','Priority')}${field(t,'owner','Assignee')}</div>`:`<p class="summary">${label(t.status)} · ${t.priority} priority</p>`}
-    <div class="thread-title"><h2>Conversation</h2>${staff&&!t.owner?'<button id="claim">Assign to me</button>':''}</div>
+    <h1>${safe(t.title)}</h1><small>#${t.id} · ${safe(t.person)}${t.room?' · '+safe(t.room):''}</small>
+    ${!canWork?`<div class="ack">${queueNote(t)}</div>`:''}
+    ${canWork?`<div class="fields">${field(t,'status','Status')}${field(t,'priority','Priority')}${field(t,'owner','Assignee')}${field(t,'department','Department')}${field(t,'category','Category')}</div>`:`<p class="summary">${safe(t.department)} · ${safe(t.category)} · ${t.priority} priority</p>`}
+    <div class="thread-title"><h2>Conversation</h2>${canWork&&!t.owner&&t.status!=='Solved'?'<button id="claim">Assign to me</button>':''}</div>
     <div id="thread"></div>
+    <details class="history"><summary>Ticket history</summary>${t.history.map(e=>`<p>${safe(e.text)}<small>${safe(e.name)} · ${day(e.time)} · ${time(e.time)}</small></p>`).join('')||'<small>No recorded changes.</small>'}</details>
     <form id="reply"><textarea maxlength="10000" required rows="3" placeholder="Write a reply…" aria-label="Reply"></textarea>
+    <label class="upload">Attach files · Up to 3 files, 5 MB total<input type="file" multiple accept=".png,.jpg,.jpeg,.txt,.pdf"></label>
     <div class="bar"><small>${!staff&&t.status==='Solved'?'Replying reopens this ticket.':'Ctrl / ⌘ + Enter to reply'}</small><button class="primary">Add reply</button></div></form>`;
   $('#due').textContent=deadline(t);
   $('#due').title=new Date(t.due).toLocaleString();
   if($('#claim'))$('#claim').onclick=()=>{
     const owner=panel.querySelector('[name=owner]');
-    owner.value=me.id;
+    owner.dataset.claim='yes';owner.value=me.id;
     owner.dispatchEvent(new Event('change'));
   };
 
@@ -299,13 +360,20 @@ function detail(t){
     el.disabled=true;
     if($('#claim'))$('#claim').disabled=true;
     try{
-      await request('update',{id:t.id,field:el.name,value});
+      const claim=el.dataset.claim==='yes';delete el.dataset.claim;
+      await request('update',{id:t.id,field:el.name,value,claim});
       t[el.name]=value;
       if(panel.contains(el)){
         $('#due').textContent=deadline(t);
-        if(el.name==='owner'){
-          detail(t);
-          $('article select[name=owner]').focus({preventScroll:true});
+        const oldFile=$('#reply input[type=file]');
+        await refresh();
+        if(!panel.contains(el))return;
+        const next=data.find(x=>x.id===t.id);
+        if(!next)location.hash='inbox';
+        else{
+          detail(next);
+          if(oldFile.files.length)$('#reply input[type=file]').replaceWith(oldFile);
+          panel.querySelector('select[name='+el.name+']')?.focus({preventScroll:true});
         }
         notify('Ticket updated.');
       }
@@ -314,7 +382,7 @@ function detail(t){
   });
   function thread(){
     $('#thread').innerHTML=t.messages.map(m=>`<div class="message">${avatar(m.person)}<div>
-      <b>${safe(m.person)}</b>${m.author===me.id?' <span class="you">You</span>':''} <time>${day(m.time)} · ${time(m.time)}</time><p>${safe(m.body)}</p></div></div>`).join('');
+      <b>${safe(m.person)}</b>${m.author===me.id?' <span class="you">You</span>':''} <time>${day(m.time)} · ${time(m.time)}</time><p>${safe(m.body)}</p>${m.files.map(f=>`<a class="file" href="/api/files/${f.id}" download>↓ ${safe(f.name)} · ${Math.ceil(f.size/1024)} KB</a>`).join('')}</div></div>`).join('');
   }
   thread();
   const input=$('#reply textarea');
@@ -332,7 +400,7 @@ function detail(t){
   };
 
   submit($('#reply'),async()=>{
-    await request('reply',{id:t.id,body:input.value});
+    await request('reply',{id:t.id,body:input.value,files:await attachments(input.form)});
     drafts.delete(t.id);
     await refresh();
     if(panel.contains(input)){
@@ -340,13 +408,6 @@ function detail(t){
       $('#reply').scrollIntoView({block:'center'});
     }
   });
-}
-function analytics(){
-  $('#analytics').innerHTML=`<a href="#inbox">← Inbox</a><h1>Analytics</h1><small>${data.length} tickets · All time</small>
-    <h2>By status</h2>${states.map(s=>{
-      const count=data.filter(t=>t.status===s).length;
-      return `<div class="metric">${label(s)}<progress aria-label="${label(s)}" max="${data.length||1}" value="${count}"></progress><b>${count}</b></div>`;
-    }).join('')}`;
 }
 function reset(){
   options.reset();
@@ -356,18 +417,19 @@ function reset(){
 function render(){
   const [page,id]=location.hash.slice(1).split('/');
   const stats=staff&&page==='analytics';
-  const manage=page==='settings'||(me.role==='admin'&&page==='people');
+  const manage=page==='settings'||(me.role==='admin'&&['people','directory'].includes(page));
   $('#settings').hidden=!manage;
-  if(manage)settings(page==='people');
-  const next=Object.hasOwn(views,page)?page:'inbox';
+  if(manage)page==='directory'?routing():settings(page==='people');
+  const next=Object.hasOwn(views,page)&&(staff||page!=='mine')?page:'inbox';
   if(view!==next) reset();
   view=next;
   const t=data.find(row=>row.id===Number(id));
   const showList=!manage&&!stats&&!t;
-  $('#account').hidePopover();
+  $('#account').hidePopover();$('#alerts').hidePopover();
   options.hidePopover();
   $('#queue').hidden=!showList;
   $('article').hidden=!t||stats||manage;
+  if($('article').hidden)$('article').replaceChildren();
   $('#analytics').hidden=!stats;
   $('#heading').textContent=views[view];
   options.elements.status.closest('label').hidden=view==='resolved';
@@ -377,10 +439,10 @@ function render(){
     else a.removeAttribute('aria-current');
   }
   document.title=(stats?'Analytics':t?t.title:views[view])+' · Relay';
-  if(manage)document.title=(page==='people'?'People':'Account')+' · Relay';
+  if(manage)document.title=(page==='people'?'People':page==='directory'?'Service directory':'Account')+' · Relay';
   else if(stats) analytics();
   else if(t) detail(t);
-  else list();
+  else {portal();list()}
   window.scrollTo(0,0);
 }
 options.onchange=list;
@@ -414,17 +476,16 @@ $('#new').onclick=()=>{
   sel.length=0;
   for(const p of people.filter(p=>p.active))sel.add(new Option(p.name+' · #'+p.id,p.id));
   sel.value=me.id;
+  $('#create').elements.department.innerHTML=optionsFor(me.department?[me.department]:departments,'IT');
+  $('#create').elements.category.innerHTML=optionsFor(categories,'General');
   $('dialog').showModal();
 };
 $('#close').onclick=()=>$('dialog').close();
 submit($('#create'),async body=>{
-  const {id}=await request('tickets',{...body,requester:Number(body.requester)});
+  const {id}=await request('tickets',{...body,requester:Number(body.requester),files:await attachments($('#create'))});
   $('dialog').close();
   $('#create').reset();
   reset();
   await refresh();
   location.hash='inbox/'+id;
 });
-start().catch(err=>notify(location.protocol==='file:'?'Start Relay with npm start and open http://127.0.0.1:3210':err.message));
-
-

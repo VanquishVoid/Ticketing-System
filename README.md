@@ -1,5 +1,7 @@
 # Relay
 
+An employee helpdesk for [Harborview College](CLIENT-BRIEF.md), a fictional campus with IT and Facilities teams.
+
 A small, single-server helpdesk with a Node.js API and SQLite storage. The web app and API share one origin. No external runtime packages are required.
 
 ## Run locally
@@ -8,10 +10,15 @@ Use Node.js 24.12 or newer. Run `npm start` from the repository and open [Relay]
 
 Run `npm test` for an isolated API and persistence test. The Node 24 SQLite experimental warning is expected.
 
+For the optional browser workflow test, install Chrome and run `npm install --no-save --package-lock=false playwright-core`, then `node campus-check.mjs`. It creates a temporary SQLite database and prints the screenshot directory.
+
 ## Accounts and tickets
 
 - Admins use the avatar menu → People to create accounts, change roles, or disable access. Have each person change their initial password under Account. There is no email delivery or automated password recovery.
-- Admins and agents can open a ticket for an active account, assign staff, change status and priority, reply, and view analytics. The first message records the actual author.
+- Employees request access from the sign-in page. An admin must verify identity manually and approve or decline the request under People. Relay does not verify email ownership.
+- Admins manage departments, categories and agent access. Agents work their assigned department or all departments if granted that scope. Support teams can claim, transfer, assign, prioritize, reply and resolve. Admins can review response and resolution metrics and export reports as CSV.
+- New tickets and replies accept up to three PNG, JPEG, PDF or plain text files totaling 5 MB per message. SQLite holds the attachments. Downloads require access to the ticket. Treat uploads as untrusted, as no malware scanner is included.
+- Notifications appear in Relay. Queue counts include open, unassigned tickets in the same department, ordered by priority then creation order.
 - Users see their own active and resolved tickets. Replying to a waiting or resolved ticket reopens it.
 - Initial deadlines are 1, 4, 8 or 24 hours for urgent, high, normal or low priority. Changes to priority leave the initial deadline intact.
 - Sessions expire after 12 hours. Changing a password revokes other sessions. Disabling access or changing a role invalidates all sessions for that account.

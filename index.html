@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Inbox · Relay</title>
+<title>Relay · Harborview College</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="guest">
@@ -12,14 +12,26 @@
  <a class="brand" href="#inbox"><svg viewBox="0 0 35 40" aria-hidden="true"><path fill="#153af0" d="M0 0H25L34 9V18L26 24H15L0 40V22L12 11Z"/><path fill="#0922c4" d="M0 22L12 11H25L34 18L25 24Z"/><path fill="#143eff" d="M1 22H18L35 40H21Z"/></svg>Relay</a>
  <nav><a href="#inbox">Inbox</a><a href="#mine">My tickets</a><a href="#resolved">Resolved</a></nav>
  <button id="search" title="Search tickets (/)" aria-label="Search tickets"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="8"/><path d="M16 16L22 22"/></svg></button>
+ <button id="bell" aria-label="Notifications" popovertarget="alerts"><svg viewBox="0 0 24 24"><path d="M4 18H20L18 14V9A6 6 0 0 0 6 9V14ZM10 21Q12 23 14 21"/></svg><span hidden></span></button>
+ <div id="alerts" popover></div>
  <button class="avatar profile" popovertarget="account" aria-label="Account and analytics"></button>
  <div id="account" popover></div>
 </header>
-<section id="auth" hidden></section>
+<div id="welcome" hidden>
+ <div class="intro" role="main">
+  <section id="auth"></section>
+  <img src="campus.png" width="1402" height="1122" alt="">
+ </div>
+ <footer>
+  <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="13" rx="2"/><path d="M2 20h20"/></svg>IT Support</span>
+  <span><svg viewBox="0 0 24 24" aria-hidden="true"><path stroke-linejoin="round" d="M21 6a6 6 0 0 1-7.6 7.6l-7.2 7.2a2.2 2.2 0 0 1-3-3l7.2-7.2A6 6 0 0 1 18 3l-4 4 3 3z"/></svg>Facilities</span>
+ </footer>
+</div>
 <div id="notice" role="alert" hidden></div>
 <main hidden>
  <section id="settings" hidden></section>
  <section id="queue">
+  <div id="portal" hidden></div>
   <div class="bar"><h1 id="heading"></h1>
    <button id="clear" hidden>Clear all</button>
    <button id="filter" popovertarget="options"><svg viewBox="0 0 24 24"><path d="M2 5H6M10 5H22M2 12H14M18 12H22M2 19H8M12 19H22"/><circle cx="8" cy="5" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="19" r="2"/></svg>Filter</button>
@@ -28,6 +40,8 @@
   <form id="options" popover>
    <label>Status<select name="status"><option value="">Any status</option></select></label>
    <label>Priority<select name="priority"><option value="">Any priority</option></select></label>
+   <label>Department<select name="department"><option value="">All departments</option></select></label>
+   <label>Category<select name="category"><option value="">All categories</option></select></label>
    <label>Assignee<select name="owner"><option value="">Anyone</option></select></label>
    <label>Sort by<select name="sort"><option>Latest</option><option>Priority</option><option>Due first</option></select></label>
    <div class="bar"><button type="reset">Reset</button><button class="primary">Done</button></div>
@@ -43,13 +57,15 @@
  <div class="bar"><h2>New ticket</h2><button type="button" id="close" aria-label="Close">✕</button></div>
  <label>Requester<select name="requester"></select></label>
  <label>Subject<input name="title" required maxlength="120" pattern=".*\S.*"></label>
+ <div class="pair"><label>Department<select name="department" required></select></label>
+ <label>Category<select name="category" required></select></label></div>
+ <label>Room or location<input name="room" placeholder="e.g. Science Building · Room 204" maxlength="90"></label>
  <label>Priority<select name="priority"><option>Normal</option><option>High</option><option>Urgent</option><option>Low</option></select></label>
- <label>Description<textarea name="body" maxlength="10000" required rows="5"></textarea></label>
+ <label>Description<textarea name="body" maxlength="9800" required rows="3" placeholder="What happened? When do you need help?"></textarea></label>
+ <label class="upload">Attachments (optional)<input type="file" multiple accept=".png,.jpg,.jpeg,.txt,.pdf"><small>Up to 3 files · 5 MB total · JPG, PNG, PDF or TXT</small></label>
  <button class="primary">Create ticket</button>
  </form>
 </dialog>
 <script src="app.js"></script>
-</body>
+<script src="campus.js"></script></body>
 </html>
-
-
