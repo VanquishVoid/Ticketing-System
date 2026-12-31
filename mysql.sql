@@ -1,0 +1,33 @@
+CREATE TABLE users(
+ id BIGINT PRIMARY KEY AUTO_INCREMENT, name VARCHAR(100) NOT NULL, email VARCHAR(254) UNIQUE NOT NULL,
+ secret VARCHAR(255) NOT NULL, role VARCHAR(10) NOT NULL CHECK(role IN ('user','agent','admin')),
+ active TINYINT DEFAULT 1, approval VARCHAR(20) DEFAULT 'approved', department VARCHAR(80)
+);
+CREATE TABLE sessions(
+ token CHAR(64) PRIMARY KEY, user BIGINT, expires BIGINT NOT NULL, FOREIGN KEY(user) REFERENCES users(id)
+);
+CREATE TABLE directory(
+ kind VARCHAR(40), name VARCHAR(80) COLLATE utf8mb4_0900_as_ci, PRIMARY KEY(kind,name)
+);
+CREATE TABLE tickets(
+ id BIGINT PRIMARY KEY AUTO_INCREMENT, requester BIGINT NOT NULL, title VARCHAR(255) NOT NULL,
+ priority VARCHAR(16) NOT NULL, status VARCHAR(32) DEFAULT 'Open', owner BIGINT, due BIGINT NOT NULL,
+ room VARCHAR(128) DEFAULT '', department VARCHAR(80) DEFAULT 'IT', category VARCHAR(80) DEFAULT 'General',
+ resolved BIGINT, response BIGINT, FOREIGN KEY(requester) REFERENCES users(id), FOREIGN KEY(owner) REFERENCES users(id)
+);
+CREATE TABLE messages(
+ id BIGINT PRIMARY KEY AUTO_INCREMENT, ticket BIGINT, author BIGINT, body TEXT NOT NULL, time BIGINT NOT NULL,
+ FOREIGN KEY(ticket) REFERENCES tickets(id), FOREIGN KEY(author) REFERENCES users(id), INDEX(ticket,id)
+);
+CREATE TABLE alerts(
+ id BIGINT PRIMARY KEY AUTO_INCREMENT, recipient BIGINT, ticket BIGINT, text TEXT, time BIGINT, seen TINYINT DEFAULT 0,
+ FOREIGN KEY(recipient) REFERENCES users(id), FOREIGN KEY(ticket) REFERENCES tickets(id), INDEX(recipient,id)
+);
+CREATE TABLE files(
+ id BIGINT PRIMARY KEY AUTO_INCREMENT, message BIGINT, name VARCHAR(255), bytes MEDIUMBLOB,
+ FOREIGN KEY(message) REFERENCES messages(id)
+);
+CREATE TABLE events(
+ id BIGINT PRIMARY KEY AUTO_INCREMENT, ticket BIGINT, actor BIGINT, text TEXT, time BIGINT,
+ FOREIGN KEY(ticket) REFERENCES tickets(id), FOREIGN KEY(actor) REFERENCES users(id)
+);

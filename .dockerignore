@@ -4,5 +4,8 @@
 !index.html
 !style.css
 !package.json
+!package-lock.json
+!storage.js
+!mysql.js
 !campus.js
 !campus.png

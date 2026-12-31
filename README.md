@@ -2,7 +2,17 @@
 
 An employee helpdesk for [Harborview College](CLIENT-BRIEF.md), a fictional campus with IT and Facilities teams.
 
-A small, single-server helpdesk with a Node.js API and SQLite storage. The web app and API share one origin. No external runtime packages are required.
+A small, single-server helpdesk with a Node.js API and local MySQL 8 or SQLite storage. The web app and API share one origin. Run `npm ci` after cloning.
+
+## Windows MySQL installation
+
+After migration, start MySQL and run `npm start` under the same Windows account with `DATA_DIR` unset. Confirm that startup reports MySQL. Relay uses `relay_db` on 127.0.0.1:3306. The restricted credential is protected by Windows DPAPI in the current user's LocalAppData Relay folder. The local connection uses TLS with a self-signed server and no certificate verification. Keep it on loopback. Run one server process. Requests are serialized and use one transaction each.
+
+Keep the `data/mysql.active` marker in place. Export structure and data from `relay_db` in Workbench for future backups. SQLite copies are historical after migration. Do not revert without reconciling later changes. The container and hosted instructions below use separate SQLite storage.
+
+For a **one-time** migration of an existing local `data/relay.sqlite`, run `pwsh -NoProfile -File ./prepare.ps1` from the project root. Enter the local MySQL root password in the private prompt. Setup creates new live and QA databases and restricted local accounts. Run `node migrate.js check` to rehearse and roll back. Stop the old server before running `node migrate.js activate`. This backs up SQLite, copies all eight tables to an empty target and compares every value before switching. Run `node migrate.js verify` before restarting. Changes after restart will cause differences.
+
+With Chrome and playwright-core installed, `node mysql-test.js` runs both suites on Windows. It clears **relay_qa** before each suite. Keep that database exclusively for automated tests.
 
 ## Run locally
 
@@ -17,7 +27,7 @@ For the optional browser workflow test, install Chrome and run `npm install --no
 - Admins use the avatar menu → People to create accounts, change roles, or disable access. Have each person change their initial password under Account. There is no email delivery or automated password recovery.
 - Employees request access from the sign-in page. An admin must verify identity manually and approve or decline the request under People. Relay does not verify email ownership.
 - Admins manage departments, categories and agent access. Agents work their assigned department or all departments if granted that scope. Support teams can claim, transfer, assign, prioritize, reply and resolve. Admins can review response and resolution metrics and export reports as CSV.
-- New tickets and replies accept up to three PNG, JPEG, PDF or plain text files totaling 5 MB per message. SQLite holds the attachments. Downloads require access to the ticket. Treat uploads as untrusted, as no malware scanner is included.
+- New tickets and replies accept up to three PNG, JPEG, PDF or plain text files totaling 5 MB per message. The active database holds the attachments. Downloads require access to the ticket. Treat uploads as untrusted, as no malware scanner is included.
 - Notifications appear in Relay. Queue counts include open, unassigned tickets in the same department, ordered by priority then creation order.
 - Users see their own active and resolved tickets. Replying to a waiting or resolved ticket reopens it.
 - Initial deadlines are 1, 4, 8 or 24 hours for urgent, high, normal or low priority. Changes to priority leave the initial deadline intact.
